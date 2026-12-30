@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090710">
+<title>♡</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #090710;
+  }
+  body {
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(ellipse at 50% 43%, #211321 0%, #100c18 48%, #090710 100%);
+  }
+  canvas {
+    display: block;
+    width: min(100vw, 100vh);
+    height: min(100vw, 100vh);
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="rose" aria-label="Анимированная роза из слов «люблю тебя», «киця» и символа «࿕»"></canvas>
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("rose");
+  const ctx = canvas.getContext("2d");
+  const words = ["люблю тебя", "киця", "࿕"];
+  let width = 0;
+  let height = 0;
+  let scale = 1;
+  let startTime = 0;
+
+  function resize() {
+    const side = Math.min(window.innerWidth, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.style.width = side + "px";
+    canvas.style.height = side + "px";
+    canvas.width = Math.round(side * dpr);
+    canvas.height = Math.round(side * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    width = side;
+    height = side;
+    scale = side / 420;
+  }
+
+  function rosePoint(angle, radius) {
+    const petal = 0.79 + 0.15 * Math.cos(5 * angle) + 0.06 * Math.cos(10 * angle);
+    const r = radius * petal;
+    return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
+  }
+
+  function makeRosePath(cx, cy, radius) {
+    ctx.beginPath();
+    for (let i = 0; i <= 720; i++) {
+      const a = (i / 720) * Math.PI * 2;
+      const p = rosePoint(a, radius);
+      if (i === 0) ctx.moveTo(cx + p.x, cy + p.y);
+      else ctx.lineTo(cx + p.x, cy + p.y);
+    }
+    ctx.closePath();
+  }
+
+  function drawStem(cx, top, bottom, t) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(104, 151, 111, .82)";
+    ctx.lineWidth = 3.2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(cx + 1 * scale, top);
+    ctx.bezierCurveTo(cx - 10 * scale, top + 42 * scale,
+                      cx + 12 * scale, top + 72 * scale,
+                      cx + 2 * scale, bottom);
+    ctx.stroke();
+
+    function leaf(x, y, flip) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(flip, 1);
+      ctx.fillStyle = "rgba(77, 127, 91, .7)";
+      ctx.strokeStyle = "rgba(137, 174, 128, .75)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(25 * scale, -22 * scale, 43 * scale, -5 * scale);
+      ctx.quadraticCurveTo(25 * scale, 17 * scale, 0, 0);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(22 * scale, -2 * scale, 39 * scale, -6 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+    leaf(cx + 1 * scale, top + 63 * scale, 1);
+    leaf(cx + 2 * scale, top + 91 * scale, -1);
+    ctx.restore();
+  }
+
+  function drawFrame(now) {
+    if (!startTime) startTime = now;
+    const elapsed = (now - startTime) / 1000;
+    const cx = width / 2;
+    const cy = height * 0.39;
+    const radius = width * 0.335;
+    const fade = Math.min(1, elapsed / 1.8);
+    const sway = Math.sin(elapsed * 0.8) * 0.012;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // Stem and leaves sit behind the flower.
+    drawStem(cx, cy + radius * 0.72, height * 0.88, elapsed);
+
+    // Soft glow behind the rose.
+    const glow = ctx.createRadialGradient(cx, cy, 5 * scale, cx, cy, radius * 1.45);
+    glow.addColorStop(0, "rgba(204, 89, 139, .17)");
+    glow.addColorStop(1, "rgba(204, 89, 139, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(sway);
+    makeRosePath(0, 0, radius);
+    ctx.save();
+    ctx.clip();
+
+    const petalFill = ctx.createRadialGradient(-radius * .18, -radius * .25, 4,
+                                                0, 0, radius * 1.2);
+    petalFill.addColorStop(0, "rgba(255, 190, 211, .13)");
+    petalFill.addColorStop(.55, "rgba(191, 75, 126, .11)");
+    petalFill.addColorStop(1, "rgba(91, 31, 75, .18)");
+    ctx.fillStyle = petalFill;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+    // Text is laid out on a roomy grid and clipped to the rose silhouette.
+    // This keeps the words from piling up outside the petals.
+    const rowGap = 23 * scale;
+    const colGap = 104 * scale;
+    const fontSize = Math.max(9, 11.5 * scale);
+    ctx.font = `600 ${fontSize}px Georgia, "Noto Sans", serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    const rows = Math.ceil((radius * 2) / rowGap) + 2;
+    const cols = Math.ceil((radius * 2) / colGap) + 2;
+    const reveal = Math.min(1, elapsed / 2.4);
+
+    for (let ri = -rows; ri <= rows; ri++) {
+      const y = ri * rowGap;
+      for (let ci = -cols; ci <= cols; ci++) {
+        const x = ci * colGap + ((ri % 2) * colGap / 2);
+        const distance = Math.sqrt(x * x + y * y);
+        if (distance > radius * 1.05) continue;
+
+        const delay = (distance / radius) * 1.4 + ((ri + rows) % 3) * .05;
+        const alpha = Math.max(0, Math.min(1, (reveal * 2.2 - delay)));
+        if (alpha <= 0) continue;
+
+        const wordIndex = Math.abs(ri * 3 + ci * 5) % words.length;
+        ctx.globalAlpha = alpha * (wordIndex === 0 ? .95 : .78);
+        ctx.fillStyle = wordIndex === 0 ? "#ffe0eb" :
+                        wordIndex === 1 ? "#f5a9c6" : "#ffd4e4";
+        ctx.fillText(words[wordIndex], x, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Fine curved petal lines add a rose-like layered structure.
+    ctx.lineWidth = 1.1 * scale;
+    ctx.strokeStyle = "rgba(255, 198, 219, .32)";
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * radius * .08, Math.sin(a) * radius * .08);
+      ctx.quadraticCurveTo(
+        Math.cos(a + .55) * radius * .52,
+        Math.sin(a + .55) * radius * .52,
+        Math.cos(a + .18) * radius * .91,
+        Math.sin(a + .18) * radius * .91
+      );
+      ctx.stroke();
+    }
+
+    // Small central spiral.
+    ctx.strokeStyle = "rgba(255, 211, 226, .72)";
+    ctx.lineWidth = 1.5 * scale;
+    ctx.beginPath();
+    for (let i = 0; i <= 150; i++) {
+      const a = i / 150 * Math.PI * 4.2;
+      const r = (2 + i / 150 * radius * .19);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+    makeRosePath(0, 0, radius);
+    ctx.strokeStyle = "rgba(255, 183, 211, .78)";
+    ctx.lineWidth = 1.7 * scale;
+    ctx.stroke();
+    ctx.restore();
+
+    // A few quiet sparkles around the flower.
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.399;
+      const r = radius * (1.16 + .12 * Math.sin(elapsed * .7 + i));
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      const twinkle = .25 + .45 * (0.5 + 0.5 * Math.sin(elapsed * 1.6 + i));
+      ctx.globalAlpha = twinkle;
+      ctx.fillStyle = "#ffd8e8";
+      ctx.beginPath();
+      ctx.arc(x, y, (1.1 + (i % 3) * .35) * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(drawFrame);
+  }
+
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+  requestAnimationFrame(drawFrame);
+})();
+</script>
+</body>
+</html>
